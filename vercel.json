@@ -39,6 +39,9 @@
       "memory": 128,
       "maxDuration": 10,
       "includeFiles": "{index.html,assets/storage-recovery.js}"
+    },
+    "api/ask-maintenance.js": {
+      "maxDuration": 30
     }
   },
   "crons": [
@@ -103,6 +106,10 @@
     {
       "src": "/public-app$",
       "dest": "/api/public-redirect.js"
+    },
+    {
+      "src": "/146-main/ask/?$",
+      "dest": "/api/ask-maintenance.js"
     },
     {
       "src": "/(.*)",
