@@ -22,7 +22,7 @@ a:focus-visible{outline:3px solid #17654b;outline-offset:3px}
 </style>
 </head>
 <body>
-<header><nav aria-label="Main navigation"><a href="/website"><strong>MaintenanceAI</strong></a><a href="/guides">Resources</a><a href="https://mattbrading14.github.io/maintenanceai_public/demo/">Try the demo</a></nav></header>
+<header><nav aria-label="Main navigation"><a href="/website"><strong>MaintenanceAI</strong></a><a href="/guides">Resources</a><a href="https://mattbrading14.github.io/maintenanceai_public/demo/index.html?v=6005671#upload">Try the demo</a></nav></header>
 <main>
 <p class="label">Maintenance requests</p>
 <h1>How to turn a tenant text into a maintenance work order</h1>
@@ -51,11 +51,42 @@ a:focus-visible{outline:3px solid #17654b;outline-offset:3px}
 </dl></article>
 </div>
 </section>
+<section id="outside-the-portal">
+<h2>What if the request arrives outside your tenant portal?</h2>
+<p>For a small property manager or landlord, a text, email, or voicemail can be the first record of a repair even when a tenant portal already exists. Capture the request you received, then use one work-order record to track the next action. You do not need to ask the tenant to rewrite the same message just to start documenting it.</p>
+<ol>
+<li><strong>Keep the source and the timing clear.</strong> Note whether the request came by text, email, or phone, when it arrived, and when you entered it. A later screenshot or data-entry date does not change when the issue was first reported.</li>
+<li><strong>Check for an existing work order.</strong> A follow-up email may concern the same leak as yesterday’s text. Compare the property, location, issue, and open work before creating another job. Add the update to the existing record when it is the same repair; keep a genuinely different issue separate.</li>
+<li><strong>Choose the record you will maintain.</strong> If you already track repairs in another system, decide where the authoritative work order will live and reference it consistently. This workflow does not imply that MaintenanceAI synchronizes with your portal or copies records between systems.</li>
+<li><strong>Acknowledge and clarify.</strong> Let the tenant know you received the report using your usual communication channel. Confirm missing location details, urgency, and access arrangements before assigning work. A requested visit time is not a confirmed appointment.</li>
+</ol>
+</section>
+<section id="voicemail-transcript">
+<h2>Can a voicemail become a work-order draft?</h2>
+<p>Start with a screenshot of the <strong>written voicemail transcript</strong>, if your phone or voicemail service provides one. This is an image-reading workflow, not a claim that MaintenanceAI records calls or transcribes audio files. If no transcript is available, write a brief note of what the caller reported and verify uncertain details with them.</p>
+<p>Transcripts can mishear unit numbers, names, and dates. Check them against the original voicemail when available. If the message says “tomorrow,” confirm the intended date using the message timestamp and the tenant’s meaning; do not silently turn it into tomorrow relative to the day you upload the screenshot.</p>
+<p><strong>Fictional example:</strong> A voicemail transcript says, “The light by the stairs on floor two is flickering. I noticed it yesterday.” Capture the observed flickering and location. Confirm the property, the report timestamp, and any safety concern through your established process. Do not turn that observation into an electrical diagnosis or treat “yesterday” as a verified service date.</p>
+</section>
+<section id="review-checklist">
+<h2>What should I review before sending a vendor the job?</h2>
+<ul>
+<li><strong>Property and location:</strong> enough information to identify the job, checked against the original request.</li>
+<li><strong>Reported condition:</strong> what the tenant observed, with unknown causes left unknown.</li>
+<li><strong>Priority and access:</strong> manager-confirmed urgency and separately agreed access arrangements.</li>
+<li><strong>Responsibility:</strong> who will follow up and when, even if a vendor has not accepted the job yet.</li>
+<li><strong>Relevant context only:</strong> a concise scope without unrelated conversation, private contact details, or access codes in a broadly shared screenshot.</li>
+</ul>
+<p>Tenants and vendors do not need a MaintenanceAI login for this manager-led workflow. The manager reviews the draft and decides what to communicate. The public demo does not send messages or dispatch work.</p>
+<p>After the visit, record the actual work and completion date. For recurring service and late paperwork, use the <a href="/blog-post-6.html">preventive-maintenance calendar and closeout guide</a>. Keep service reports in your approved records location; private document storage and central portfolio capabilities are not features to rely on in the public demo.</p>
+</section>
 <h2>Can I start from a screenshot?</h2>
 <p>Yes. The MaintenanceAI beta helps small property managers and landlords draft work-order details from a tenant text or email screenshot. Review the result before you use it. The public demo reads text in your browser and suggests basic fields for a draft. It does not update live property records or send anything to a vendor.</p>
-<p><a class="button" href="https://mattbrading14.github.io/maintenanceai_public/demo/">Try a fictional maintenance request</a></p>
+<section id="try-the-demo"><h2>Try the public demo with a fictional request</h2>
+<ol><li>Open the demo and select <strong>Maintenance request</strong>.</li><li>Choose <strong>Use a fictional sample screenshot</strong>, then <strong>3. Read screenshot</strong>.</li><li>Review the title, location, dates, and text. Correct anything missing or misread before choosing <strong>Create demo draft</strong>.</li></ol>
+<p>The demo reads English text in the browser and suggests basic fields. It does not classify urgency, verify access, send a vendor message, or update live property records. Reloading or clearing removes the screenshot draft. The full app’s beta extraction workflow is separate.</p>
+<p><a class="button" href="https://mattbrading14.github.io/maintenanceai_public/demo/index.html?v=6005671#upload">Try a fictional maintenance request</a></p></section>
 <p>Use the built-in sample or a redacted screenshot, not real tenant information. <a href="/guides">Browse more building maintenance resources</a>.</p>
 </main>
-<footer><small>MaintenanceAI · Updated November 20, 2026 · MaintenanceAI is in beta.</small></footer>
+<footer><small>MaintenanceAI · Updated December 2, 2026 · MaintenanceAI is in beta.</small></footer>
 </body>
 </html>
