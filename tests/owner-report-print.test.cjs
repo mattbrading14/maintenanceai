@@ -19,13 +19,17 @@ test('owner export works with a blocked popup, preserves date-range notes, total
   for(const value of ['Example property','Example owner summary','WO-A','WO-B','Status note: Done','Job notes: Inspect drain','Completed total: $125','Estimated total: $50 - $100','Last completed','2026-11-01','2026-12-01','PM vendor'])assert.ok(markup.includes(value),value);
   ctx._lastReport=null;ctx.exportReportPDF();assert.equal(notice,'Generate a fresh report first.');assert.equal(popupCalls,0);
 });
-test('print view is scoped to the report, supports mobile layout and calls top-level print from the click',()=>{
+test('preview provides a genuine PDF download and file sharing without window.print',()=>{
   const view=ui.slice(ui.indexOf('  function showOwnerReportPrintView('),ui.indexOf('  const originalPDF='));
   assert.match(view,/body\.mai-owner-report-printing > :not\(#mai-owner-report-print\)/);
   assert.match(view,/@media screen and \(max-width:600px\)/);
   assert.match(view,/@media print/);
-  assert.match(view,/print\.addEventListener\('click',[\s\S]*?window\.print\(\)/);
+  assert.doesNotMatch(view,/window\.print\(/);
+  assert.match(view,/pdf\.render\(report/);
+  assert.match(view,/URL\.createObjectURL\(blob\)/);
+  assert.match(view,/download\.href=url;download\.download=filename/);
+  assert.match(view,/navigator\.share\(\{files:\[file\]/);
   assert.match(view,/back\.addEventListener\('click',closePreview\)/);
   assert.match(view,/document\.title=previousTitle/);
-  assert.match(read('api/operations-app.js'),/operations-ui\.js\?v=20261214-owner-print/);
+  assert.match(read('api/operations-app.js'),/operations-ui\.js\?v=20261214-direct/);
 });

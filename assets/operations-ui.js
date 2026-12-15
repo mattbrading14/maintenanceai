@@ -81,7 +81,7 @@
       const reportSource=rows.map(w=>({...w,date:w.status==='completed'?C.period(w.completedOn||w.completedDate||w.date).end:w.date}));window.renderReport(property,period,esc(summary),reportSource);window._lastReport.text=esc(summary);window._lastReport.pmTasks=JSON.parse(JSON.stringify(pmTasks));window._lastReport.workOrders=JSON.parse(JSON.stringify(reportSource));$('report-output').insertAdjacentHTML('beforeend','<div class="card"><h3>Preventive maintenance dates</h3>'+pmTable(pmTasks)+'</div>');
     }catch(e){notify(e.message);}};
   // Keep the existing report markup (including notes and corrected PM dates), but
-  // print from the current document rather than an about:blank popup.
+  // generate a real downloadable PDF alongside the same-tab preview.
   function showOwnerReportPrintView(markup){
     const parsed=new DOMParser().parseFromString(markup,'text/html');
     const printButton=parsed.body.querySelector('.pb');
@@ -123,11 +123,22 @@
         ${prefix} .section-title{break-after:avoid;page-break-after:avoid}
       }`;
     printButton.remove();
+    // Prepare a genuine PDF in memory before presenting the download link.
+    // Owner data stays in this device; no external rendering service is used.
+    const pdf=window.MAIOwnerPDF;
+    if(!pdf)throw Error('PDF exporter did not load. Reopen the app and try again.');
+    const report=pdf.readReport(parsed);
+    const blob=pdf.render(report,(width,height)=>{const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;return canvas;});
+    const filename=pdf.filename(report.title,window._lastReport.month);
+    const url=URL.createObjectURL(blob);
     const controls=document.createElement('div');controls.className='mai-report-controls';
-    const print=document.createElement('button');print.type='button';print.className='pb';print.textContent='Print / Save as PDF';
+    const download=document.createElement('a');download.className='pb';download.href=url;download.download=filename;download.textContent='Download PDF';download.style.cssText='display:inline-flex;align-items:center;text-decoration:none';
+    const share=document.createElement('button');share.type='button';share.className='pb';share.textContent='Share PDF / Email';
+    let file=null;try{file=new File([blob],filename,{type:'application/pdf'});}catch(error){}
+    let shareSupported=false;try{shareSupported=!!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}));}catch(error){}
     const back=document.createElement('button');back.type='button';back.className='pb mai-report-back';back.textContent='Back to Owner Reports';
-    const hint=document.createElement('p');hint.className='mai-report-hint';hint.textContent='Choose Save as PDF in the print dialog. On iPhone, use Share → Print, then share or save the print preview to Files if needed.';
-    controls.append(print,back);view.append(printStyle,controls,hint);
+    const hint=document.createElement('p');hint.className='mai-report-hint';hint.textContent=shareSupported?'Download the PDF, or tap Share PDF / Email to send it with Mail or save it to Files.':'Download the PDF file and attach it to an email. If the browser opens the file, use its Share or Download option.';
+    controls.append(download);if(shareSupported)controls.append(share);controls.append(back);view.append(printStyle,controls,hint);
     // Import only the report body, not scripts or inline event handlers.
     parsed.body.querySelectorAll('script,iframe,object,embed').forEach(el=>el.remove());
     parsed.body.querySelectorAll('*').forEach(el=>Array.from(el.attributes).forEach(attr=>{if(/^on/i.test(attr.name))el.removeAttribute(attr.name);}));
@@ -135,11 +146,12 @@
       const child=parsed.body.firstChild;view.append(document.importNode(child,true));child.remove();
     }
     view.querySelectorAll('table').forEach(table=>{const wrap=document.createElement('div');wrap.className='mai-print-table';table.before(wrap);wrap.append(table);});
-    function closePreview(){document.body.classList.remove('mai-owner-report-printing');view.remove();document.title=previousTitle;window.scrollTo(0,previousScroll);if(previousFocus&&previousFocus.isConnected)previousFocus.focus({preventScroll:true});}
+    function closePreview(){document.body.classList.remove('mai-owner-report-printing');view.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);document.title=previousTitle;window.scrollTo(0,previousScroll);if(previousFocus&&previousFocus.isConnected)previousFocus.focus({preventScroll:true});}
     back.addEventListener('click',closePreview);
-    print.addEventListener('click',()=>{try{if(typeof window.print!=='function')throw Error('Printing unavailable');window.print();}catch(error){hint.textContent='Printing is unavailable in this browser. Open this app in Safari or Chrome, generate the report, then use the browser’s Print option.';}});
+    download.addEventListener('click',()=>{hint.textContent='PDF ready. If your browser opens it instead of saving, use its Share or Download option to save it or email it.';});
+    share.addEventListener('click',async()=>{try{await navigator.share({files:[file],title:filename});}catch(error){if(error.name!=='AbortError')hint.textContent='Sharing is unavailable here. Tap Download PDF, then attach the saved PDF in your email app.';}});
     document.body.append(view);document.body.classList.add('mai-owner-report-printing');
-    document.title=parsed.title||'Owner report';window.scrollTo(0,0);print.focus({preventScroll:true});
+    document.title=parsed.title||'Owner report';window.scrollTo(0,0);download.focus({preventScroll:true});
   }
   const originalPDF=window.exportReportPDF;
   window.exportReportPDF=function(){
