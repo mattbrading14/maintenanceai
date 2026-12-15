@@ -80,7 +80,80 @@
       // Supply completion dates to the existing date-range renderer without changing stored request dates.
       const reportSource=rows.map(w=>({...w,date:w.status==='completed'?C.period(w.completedOn||w.completedDate||w.date).end:w.date}));window.renderReport(property,period,esc(summary),reportSource);window._lastReport.text=esc(summary);window._lastReport.pmTasks=JSON.parse(JSON.stringify(pmTasks));window._lastReport.workOrders=JSON.parse(JSON.stringify(reportSource));$('report-output').insertAdjacentHTML('beforeend','<div class="card"><h3>Preventive maintenance dates</h3>'+pmTable(pmTasks)+'</div>');
     }catch(e){notify(e.message);}};
-  const originalPDF=window.exportReportPDF;window.exportReportPDF=function(){if(!window._lastReport){notify('Generate a fresh report first.');return;}const origOpen=window.open;window.open=function(...args){const popup=origOpen.apply(this,args);if(!popup)return null;const write=popup.document.write.bind(popup.document);popup.document.write=function(html){html=html.replace(/<div class="section-title">Preventive maintenance<\/div><table>[\s\S]*?<\/table>/,'<div class="section-title">Preventive maintenance</div>'+pmTable(window._lastReport.pmTasks));return write(html);};return popup;};try{return originalPDF();}finally{window.open=origOpen;}};
+  // Keep the existing report markup (including notes and corrected PM dates), but
+  // print from the current document rather than an about:blank popup.
+  function showOwnerReportPrintView(markup){
+    const parsed=new DOMParser().parseFromString(markup,'text/html');
+    const printButton=parsed.body.querySelector('.pb');
+    const reportStyle=parsed.head.querySelector('style');
+    if(!printButton||!reportStyle)throw Error('The printable report could not be prepared.');
+    const id='mai-owner-report-print',prefix='#'+id,previousTitle=document.title,previousScroll=window.scrollY,previousFocus=document.activeElement;
+    const view=document.createElement('section');view.id=id;view.setAttribute('aria-label','Printable owner report');
+    // The original report stylesheet contains flat selectors followed by its
+    // print rule. Scope them to this view so they cannot change the app.
+    const reportCSS=reportStyle.textContent.split('@media print')[0].replace(/([^{}]+)\{/g,(_,selector)=>selector.trim()==='body'?prefix+'{':prefix+' '+selector.trim()+'{');
+    const printStyle=document.createElement('style');
+    printStyle.textContent=reportCSS+`
+      body.mai-owner-report-printing{background:white!important;min-height:0!important;overflow:visible!important}
+      body.mai-owner-report-printing > :not(#mai-owner-report-print){display:none!important}
+      ${prefix}{box-sizing:border-box;overflow-wrap:anywhere;background:white;min-height:100vh}
+      ${prefix} h1{margin-top:12px}
+      ${prefix} .summary{white-space:pre-wrap}
+      ${prefix} .mai-report-controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+      ${prefix} .pb{margin:0;min-height:44px}
+      ${prefix} .mai-report-back{background:#475569}
+      ${prefix} .mai-report-hint{font-size:12px;color:#64748b;line-height:1.5;margin-bottom:16px}
+      ${prefix} td{vertical-align:top}
+      ${prefix} .mai-print-table{overflow-x:auto}
+      @media screen and (max-width:600px){
+        ${prefix}{padding:16px}
+        ${prefix} .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+        ${prefix} .metric{padding:12px}
+        ${prefix} table{min-width:540px}
+      }
+      @media print{
+        body.mai-owner-report-printing{margin:0!important;padding:0!important;display:block!important}
+        ${prefix}{display:block!important;min-height:0!important;max-width:none!important;width:auto!important;padding:0!important;margin:0!important;overflow:visible!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+        ${prefix} .mai-report-controls,${prefix} .mai-report-hint,${prefix} .pb{display:none!important}
+        ${prefix} .mai-print-table,${prefix} .mai-report-wrap{overflow:visible!important}
+        ${prefix} table{min-width:0!important;table-layout:fixed}
+        ${prefix} td,${prefix} th{padding:6px;overflow-wrap:anywhere}
+        ${prefix} thead{display:table-header-group}
+        ${prefix} tr,${prefix} .metrics{break-inside:avoid;page-break-inside:avoid}
+        ${prefix} .section-title{break-after:avoid;page-break-after:avoid}
+      }`;
+    printButton.remove();
+    const controls=document.createElement('div');controls.className='mai-report-controls';
+    const print=document.createElement('button');print.type='button';print.className='pb';print.textContent='Print / Save as PDF';
+    const back=document.createElement('button');back.type='button';back.className='pb mai-report-back';back.textContent='Back to Owner Reports';
+    const hint=document.createElement('p');hint.className='mai-report-hint';hint.textContent='Choose Save as PDF in the print dialog. On iPhone, use Share → Print, then share or save the print preview to Files if needed.';
+    controls.append(print,back);view.append(printStyle,controls,hint);
+    // Import only the report body, not scripts or inline event handlers.
+    parsed.body.querySelectorAll('script,iframe,object,embed').forEach(el=>el.remove());
+    parsed.body.querySelectorAll('*').forEach(el=>Array.from(el.attributes).forEach(attr=>{if(/^on/i.test(attr.name))el.removeAttribute(attr.name);}));
+    while(parsed.body.firstChild){
+      const child=parsed.body.firstChild;view.append(document.importNode(child,true));child.remove();
+    }
+    view.querySelectorAll('table').forEach(table=>{const wrap=document.createElement('div');wrap.className='mai-print-table';table.before(wrap);wrap.append(table);});
+    function closePreview(){document.body.classList.remove('mai-owner-report-printing');view.remove();document.title=previousTitle;window.scrollTo(0,previousScroll);if(previousFocus&&previousFocus.isConnected)previousFocus.focus({preventScroll:true});}
+    back.addEventListener('click',closePreview);
+    print.addEventListener('click',()=>{try{if(typeof window.print!=='function')throw Error('Printing unavailable');window.print();}catch(error){hint.textContent='Printing is unavailable in this browser. Open this app in Safari or Chrome, generate the report, then use the browser’s Print option.';}});
+    document.body.append(view);document.body.classList.add('mai-owner-report-printing');
+    document.title=parsed.title||'Owner report';window.scrollTo(0,0);print.focus({preventScroll:true});
+  }
+  const originalPDF=window.exportReportPDF;
+  window.exportReportPDF=function(){
+    if(!window._lastReport){notify('Generate a fresh report first.');return;}
+    const origOpen=window.open;let markup='';
+    // The legacy exporter and its date-range wrapper write the existing PDF
+    // HTML synchronously. Capture that markup without opening a real window.
+    window.open=function(){return {document:{
+      write(html){markup+=html.replace(/<div class="section-title">Preventive maintenance<\/div><table>[\s\S]*?<\/table>/,'<div class="section-title">Preventive maintenance</div>'+pmTable(window._lastReport.pmTasks));},
+      close(){}
+    }};};
+    try{originalPDF();}catch(error){notify('Could not prepare the owner report: '+error.message);return;}finally{window.open=origOpen;}
+    try{showOwnerReportPrintView(markup);}catch(error){notify('Could not open the printable owner report: '+error.message);}
+  };
   window.maiSyncStatus=function(message,error){$('mai-sync').textContent=message;$('mai-sync').classList.toggle('mai-save-error',!!error);};
   if(window.__maiSync)window.maiSyncStatus(window.__maiSync.message,window.__maiSync.error);
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();$('mai-search').focus();}if(e.key==='Escape'&&!dialog.open){$('mai-results').hidden=true;}});

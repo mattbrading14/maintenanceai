@@ -23,7 +23,7 @@ function transform(html){
   html=html.replace(/<script src="\/assets\/operations-(core|ui)\.js"><\/script>/g,'');
   html=html.replace('</head>','<meta name="robots" content="noindex,nofollow"><script src="/assets/operations-core.js?v=20261117"></script><script src="/assets/sync-core.js?v=20261117b"></script></head>');
   const closing=html.toLowerCase().lastIndexOf('</body>');if(closing<0)throw Error('Missing application body');
-  html=html.slice(0,closing)+'<script src="/assets/operations-ui.js?v=20261117c"></script><script src="/assets/maintenance-followup-core.js?v=20261117c"></script><script src="/assets/maintenance-followup-ui.js?v=20261117c"></script>'+html.slice(closing);
+  html=html.slice(0,closing)+'<script src="/assets/operations-ui.js?v=20261214-owner-print"></script><script src="/assets/maintenance-followup-core.js?v=20261117c"></script><script src="/assets/maintenance-followup-ui.js?v=20261117c"></script>'+html.slice(closing);
   const walkthroughClosing=html.toLowerCase().lastIndexOf('</body>');
   return html.slice(0,walkthroughClosing)+'<script data-maintenanceai-walkthrough>'+WALKTHROUGH_CAPTURE_SCRIPT+'</script>'+'<script data-maintenanceai-ask-pilot>'+ASK_PILOT_SCRIPT+'</script>'+html.slice(walkthroughClosing);
 }
