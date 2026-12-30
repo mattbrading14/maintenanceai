@@ -745,11 +745,58 @@ updateBidCount();
 initRoomBookings();
 
 // ── HELPERS ───────────────────────────────────────────────
+function serviceTradeKey(value){return String(value??'').trim().toLowerCase().replace(/\s+/g,' ');}
+function standardServiceTypes(){
+  return [['','— Select service type —'],['plumbing','Plumbing'],['hvac','HVAC'],['electrical','Electrical'],['locksmith','Locksmith'],['fire','Fire Sprinkler System'],['extinguisher','Fire Extinguishers'],['hood','Kitchen Hood Fire System'],['general','General / Handyman'],['other','Other']];
+}
+function serviceTradeFor(category){
+  const key=serviceTradeKey(category);
+  return serviceTradeKey(standardServiceTypes().find(([value])=>value===key)?.[1]||key);
+}
 function matchVendor(cat){
-  cat=(cat||'').toLowerCase();
-  const map={plumbing:'Plumbing',hvac:'HVAC',electrical:'Electrical',locksmith:'Locksmith',lock:'Locksmith',fire:'Fire Sprinkler System',sprinkler:'Fire Sprinkler System',extinguisher:'Fire Extinguishers',hood:'Kitchen Hood Fire System'};
-  for(const[k,v]of Object.entries(map))if(cat.includes(k))return VENDORS.find(vn=>vn.trade===v)||VENDORS[0];
-  return VENDORS.find(v=>v.trade==='Plumbing')||VENDORS[0];
+  if(!cat||cat==='other')return null;
+  const trade=serviceTradeFor(cat);
+  return VENDORS.find(v=>serviceTradeKey(v.trade)===trade)||null;
+}
+function directoryTradeOptions(base,customValues=false){
+  const seen=new Set(base.map(([,label])=>serviceTradeKey(label)));
+  const additional=[];
+  for(const vendor of VENDORS){
+    const label=String(vendor.trade??'').trim(),key=serviceTradeKey(label);
+    if(!key||seen.has(key))continue;
+    seen.add(key);additional.push([customValues?key:label,label]);
+  }
+  return [...base,...additional.sort((a,b)=>a[1].localeCompare(b[1]))];
+}
+function refreshSelectOptions(id,options){
+  const el=document.getElementById(id);if(!el)return;
+  const selected=el.value;
+  if(el.options.length===options.length&&options.every(([value,label],i)=>el.options[i].value===value&&el.options[i].textContent===label))return;
+  el.replaceChildren();
+  options.forEach(([value,label])=>{const option=document.createElement('option');option.value=value;option.textContent=label;el.appendChild(option);});
+  if(options.some(([value])=>value===selected))el.value=selected;
+}
+function refreshDirectoryChoices(){
+  const standard=standardServiceTypes();
+  refreshSelectOptions('lc-service',directoryTradeOptions(standard,true).filter(([value])=>value!=='other').concat([standard[standard.length-1]]));
+  const vendors=new Map();
+  for(const v of VENDORS){if(!v.name)continue;if(!vendors.has(v.name))vendors.set(v.name,new Set());if(v.trade)vendors.get(v.name).add(v.trade);}
+  const names=[...vendors.keys()];
+  refreshSelectOptions('lc-vendor',[['','— Select vendor —'],...names.map(n=>[n,n+' ('+[...vendors.get(n)].join(', ')+')'])]);
+  for(const id of ['pm-vendor-select','pm-log-vendor'])refreshSelectOptions(id,names.map(n=>[n,n]));
+  for(const id of ['bid-trade','nv-trade']){
+    const el=document.getElementById(id);if(!el)continue;
+    if(!el._maiBaseOptions)el._maiBaseOptions=Array.from(el.options,o=>[o.value,o.textContent]);
+    const special=el._maiBaseOptions.filter(([value])=>value==='__custom__'||value==='Other');
+    refreshSelectOptions(id,directoryTradeOptions(el._maiBaseOptions).filter(([value])=>!special.some(([s])=>s===value)).concat(special));
+  }
+  autoFillVendorDetails();
+}
+function callVendorForName(name){
+  if(!name)return null;
+  const category=document.getElementById('lc-service')?.value;
+  const trade=serviceTradeFor(category);
+  return VENDORS.find(v=>v.name===name&&serviceTradeKey(v.trade)===trade)||VENDORS.find(v=>v.name===name)||null;
 }
 
 function switchTab(name){
@@ -1014,8 +1061,7 @@ function initCallLog(){
     if(gen){const o=document.createElement('option');o.value=gen.unit;o.textContent=gen.contact+' — Unit '+gen.unit+' ('+gen.business+') ★ Walkthrough';ts.appendChild(o);}
     TENANTS.filter(t=>t.unit!=='103').forEach(t=>{const o=document.createElement('option');o.value=t.unit;o.textContent=t.contact+' — Unit '+t.unit+' ('+t.business+')';ts.appendChild(o);});
   }
-  const vs=document.getElementById('lc-vendor');
-  if(vs.options.length<=1){const seen=new Set();VENDORS.forEach(v=>{if(!seen.has(v.name)){seen.add(v.name);const o=document.createElement('option');o.value=v.name;o.textContent=v.name+' ('+v.trade+')';vs.appendChild(o);}});}
+  refreshDirectoryChoices();
   const dt=document.getElementById('lc-datetime');
   if(!dt.value){const now=new Date();now.setMinutes(now.getMinutes()-now.getTimezoneOffset());dt.value=now.toISOString().slice(0,16);}
 }
@@ -1025,8 +1071,18 @@ function autoFillTenant(){
   document.getElementById('lc-tenant-phone').value=t?(t.cell_phone||t.office_phone||'—'):'';
   document.getElementById('lc-tenant-email').value=t?(t.email||'—'):'';
 }
-function autoFillVendor(){const v=matchVendor(document.getElementById('lc-service').value);if(v){document.getElementById('lc-vendor').value=v.name;document.getElementById('lc-vendor-contact').value=v.contact;document.getElementById('lc-vendor-phone').value=formatPhone(v.phone);document.getElementById('lc-vendor-email').value=v.email;}}
-function autoFillVendorDetails(){const v=VENDORS.find(v=>v.name===document.getElementById('lc-vendor').value);if(v){document.getElementById('lc-vendor-contact').value=v.contact;document.getElementById('lc-vendor-phone').value=formatPhone(v.phone);document.getElementById('lc-vendor-email').value=v.email;}}
+function autoFillVendor(){
+  const v=matchVendor(document.getElementById('lc-service').value);
+  document.getElementById('lc-vendor').value=v?.name||'';
+  autoFillVendorDetails();
+}
+function autoFillVendorDetails(){
+  const select=document.getElementById('lc-vendor');if(!select)return;
+  const v=callVendorForName(select.value);
+  document.getElementById('lc-vendor-contact').value=v?.contact||'';
+  document.getElementById('lc-vendor-phone').value=formatPhone(v?.phone||'');
+  document.getElementById('lc-vendor-email').value=v?.email||'';
+}
 function toggleOwnerApproval(){document.getElementById('owner-approval-fields').style.display=document.getElementById('lc-owner-approval').checked?'block':'none';}
 let uploadedPhotos=[];
 function handlePhotoUpload(input){
@@ -1045,7 +1101,7 @@ function submitCallLog(){
   const tenantUnit=document.getElementById('lc-tenant').value;
   const tenant=TENANTS.find(t=>t.unit===tenantUnit);
   const vendorName=document.getElementById('lc-vendor').value;
-  const vendor=VENDORS.find(v=>v.name===vendorName)||{name:vendorName||'TBD',contact:'',email:'',phone:''};
+  const vendor=callVendorForName(vendorName)||unassignedWorkOrderVendor();
   const title=document.getElementById('lc-title').value.trim();
   const desc=document.getElementById('lc-description').value.trim();
   const service=document.getElementById('lc-service').value;
@@ -1154,7 +1210,7 @@ function renderQueue(view){
       '<div class="wo-top"><div><div class="wo-title">'+wo.id+' — '+(wo.issue_summary||'<span style="color:#f59e0b;font-style:italic">No title</span>')+'</div>'+(wo.description?'<div style="font-size:11px;color:#64748b;margin-top:2px;line-height:1.4">'+wo.description.substring(0,100)+(wo.description.length>100?'...':'')+'</div>':'')+
       '<div class="wo-meta">'+wo.tenant+' · Unit '+wo.unit+(wo.business?' · '+wo.business:'')+' · '+wo.date+'</div></div>'+
       '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span class="badge '+bc+'">'+wo.priority+'</span><span class="badge '+sc+'">'+workOrderStatusLabel(wo)+'</span></div></div>'+
-      '<div class="wo-details"><div><div class="wo-detail-label">Category</div><div class="wo-detail-val">'+wo.category+'</div></div><div><div class="wo-detail-label">Vendor</div><div class="wo-detail-val">'+wo.vendor.name+'</div></div><div><div class="wo-detail-label">Action</div><div class="wo-detail-val">'+wo.recommended_action+'</div></div><div><div class="wo-detail-label">Est. time</div><div class="wo-detail-val">'+wo.estimated_time+'</div></div></div>'+
+      '<div class="wo-details"><div><div class="wo-detail-label">Category</div><div class="wo-detail-val">'+escapeHtml(wo.category)+'</div></div><div><div class="wo-detail-label">Vendor</div><div class="wo-detail-val">'+wo.vendor.name+'</div></div><div><div class="wo-detail-label">Action</div><div class="wo-detail-val">'+wo.recommended_action+'</div></div><div><div class="wo-detail-label">Est. time</div><div class="wo-detail-val">'+wo.estimated_time+'</div></div></div>'+
       (activeWorkOrderCanChangeVendor(wo)&&wo.source==='Screenshot'?renderInlineWorkOrderVendor(wo,currentView):'')+
       '<div id="edit-'+sid+'" style="display:none;background:#f8fafc;border-radius:8px;padding:12px;margin-top:8px;border:1px solid #e2e8f0">'+
         '<div style="font-size:11px;font-weight:600;color:#64748b;text-transform:uppercase;margin-bottom:8px">Edit work order</div>'+
@@ -1667,12 +1723,9 @@ function openBidReportModal(job,sorted,lowestBid,reportText){
 
 // ── PM ────────────────────────────────────────────────────
 function renderPM(){
-  const sel=document.getElementById('pm-vendor-select');
-  if(sel){const u=[...new Set(VENDORS.map(v=>v.name))];sel.innerHTML=u.map(n=>'<option>'+n+'</option>').join('');}
+  refreshDirectoryChoices();
   const lt=document.getElementById('pm-log-task');
   if(lt){const cur=lt.value;lt.innerHTML='<option value="">— Select task —</option>'+pmTasks.map(t=>'<option value="'+t.task+'">'+t.task+'</option>').join('');if(cur)lt.value=cur;}
-  const lv=document.getElementById('pm-log-vendor');
-  if(lv&&lv.options.length===0){const u=[...new Set(VENDORS.map(v=>v.name))];lv.innerHTML=u.map(n=>'<option>'+n+'</option>').join('');}
   const list=document.getElementById('pm-list');if(!list)return;
   if(!pmTasks.length){list.innerHTML='<div class="empty">No scheduled tasks yet.</div>';return;}
   list.innerHTML=pmTasks.map((t,i)=>{
@@ -2482,6 +2535,7 @@ function downloadWOPDF(woId){
 
 // ── DIRECTORY ─────────────────────────────────────────────
 function renderDirectory(){
+  refreshDirectoryChoices();
   const tl=document.getElementById('tenant-directory-list');
   tl.innerHTML=TENANTS.map((t,i)=>'<div style="padding:10px 0;border-bottom:1px solid #f1f5f9"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div style="font-size:13px;font-weight:600">Unit '+t.unit+' — '+t.business+'</div><div style="font-size:12px;color:#64748b;margin-top:2px">'+t.contact+' · '+(t.cell_phone||t.office_phone||'')+' · '+t.email+'</div></div><div style="display:flex;gap:6px;flex-shrink:0"><button onclick="editTenantRow('+i+')" style="padding:4px 10px;font-size:11px;font-weight:600;background:#f5f3ff;color:#6d28d9;border:1px solid #c4b5fd;border-radius:6px;cursor:pointer;font-family:inherit">Edit</button><button onclick="deleteTenant('+i+')" style="padding:4px 10px;font-size:11px;font-weight:600;background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;border-radius:6px;cursor:pointer;font-family:inherit">Remove</button></div></div><div id="tedit-'+i+'" style="display:none;background:#f8fafc;border-radius:8px;padding:12px;margin-top:8px;border:1px solid #e2e8f0"><div class="row3" style="margin-bottom:8px"><div><div class="section-label">Unit #</div><input id="te-unit-'+i+'" value="'+(t.unit||'')+'"/></div><div><div class="section-label">Business</div><input id="te-business-'+i+'" value="'+(t.business||'')+'"/></div><div><div class="section-label">Contact</div><input id="te-contact-'+i+'" value="'+(t.contact||'')+'"/></div></div><div class="row3" style="margin-bottom:8px"><div><div class="section-label">Office phone</div><input id="te-office-'+i+'" value="'+(t.office_phone||'')+'"/></div><div><div class="section-label">Cell phone</div><input id="te-cell-'+i+'" value="'+(t.cell_phone||'')+'"/></div><div><div class="section-label">Email</div><input id="te-email-'+i+'" value="'+(t.email||'')+'"/></div></div><div style="display:flex;gap:6px"><button onclick="saveTenantEdit('+i+')" style="padding:7px 14px;font-size:12px;font-weight:600;background:#0f172a;color:white;border:none;border-radius:6px;cursor:pointer;font-family:inherit">Save</button><button onclick="document.getElementById(\'tedit-'+i+'\').style.display=\'none\'" style="padding:7px 14px;font-size:12px;font-weight:600;background:#f1f5f9;color:#64748b;border:1px solid #e2e8f0;border-radius:6px;cursor:pointer;font-family:inherit">Cancel</button></div></div></div>').join('');
   const vl=document.getElementById('vendor-directory-list');
